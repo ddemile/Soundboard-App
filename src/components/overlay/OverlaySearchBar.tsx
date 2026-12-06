@@ -1,5 +1,3 @@
-import ReactModal from "react-modal";
-
 import {
   Command,
   CommandEmpty,

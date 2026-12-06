@@ -1,5 +1,5 @@
 [package]
-name = "tauri-frontend"
+name = "soundboard"
 version = "1.4.3"
 description = "Soundboard"
 authors = ["ddemile"]
@@ -25,6 +25,7 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-store = "2.2.0"
 lazy_static = "1.5"
+soundboard-overlay = { path = "/home/ddemile/Documents/Programming/Rust/soundboard-overlay" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }

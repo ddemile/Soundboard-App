@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getAllWindows, LogicalPosition } from "@tauri-apps/api/window";
-import { KeyboardEventHandler, MouseEventHandler, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MouseEventHandler, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import logo from "../src-tauri/icons/icon.png";
 import OverlayWheel from "./components/overlay/OverlayWheel";
 import useOverlayStore from "./hooks/useOverlayStore";
@@ -82,7 +82,7 @@ function Overlay() {
     }, [sounds])
 
     useEffect(() => {
-        const listener = (event: KeyboardEvent) => {
+        const listener = (_event: KeyboardEvent) => {
             setSearchBarActive(true)
         }
 

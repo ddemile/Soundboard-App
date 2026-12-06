@@ -5,7 +5,7 @@
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "bun run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -41,7 +41,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
   },
   "plugins": {
     "updater": {
@@ -63,7 +68,13 @@
           "takesValue": true,
           "possibleValues": ["prod", "dev"]
         }
-      ]
+      ],
+      "subcommands": {
+        "overlay": {
+          "description": "Opens the overlay",
+          "args": []
+        }
+      }
     }
   }
 }

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getAllWindows, LogicalPosition } from "@tauri-apps/api/window";
+import { getAllWindows } from "@tauri-apps/api/window";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { register, unregisterAll } from '@tauri-apps/plugin-global-shortcut';
 import { relaunch } from '@tauri-apps/plugin-process';
@@ -35,7 +35,6 @@ import Landing from './pages/Landing.tsx';
 import WorkInProgress from './pages/WorkInProgress.tsx';
 import { BASE_API_URL } from './utils/constants.ts';
 import { createLogger } from "./utils/logging.ts";
-import { getActiveMonitor } from "./utils/monitors.ts";
 
 if (import.meta.env.PROD) {
   const log = createLogger({ name: "Updater", debugColor: "yellow" })
@@ -156,29 +155,30 @@ function App() {
       })
     }
 
-    const handlePress = async () => {
-      const monitor = await getActiveMonitor();
+    // const handlePress = async () => {
+    //   const monitor = await getActiveMonitor();
 
-      if (!monitor) return;
+    //   if (!monitor) return;
 
-      await overlayWindow.setPosition(monitor.position);
-      await overlayWindow.setSize(monitor.size);
+    //   await overlayWindow.setPosition(monitor.position);
+    //   await overlayWindow.setSize(monitor.size);
 
-      if (config.overlay.teleportMouseToCenter) {
-        await overlayWindow.setCursorPosition(new LogicalPosition(monitor.size.width / 2, monitor.size.height / 2))
-      }
-    }
+    //   if (config.overlay.teleportMouseToCenter) {
+    //     await overlayWindow.setCursorPosition(new LogicalPosition(monitor.size.width / 2, monitor.size.height / 2))
+    //   }
+    // }
 
     await register('CommandOrControl+Shift+C', async (event) => {
       if (event.state === "Pressed") {
-        await handlePress()
-        overlayWindow.show();
-        await invoke("store_focused_window");
-        overlayWindow.setFocus();
+        await invoke("show_overlay")
+        // await handlePress()
+        // overlayWindow.show();
+        // await invoke("store_focused_window");
+        // overlayWindow.setFocus();
       } else if (event.state === "Released") {
-        if (await overlayWindow.isVisible() && config.overlay.closeOnRelease) {
-          handleClose()
-        }
+        // if (await overlayWindow.isVisible() && config.overlay.closeOnRelease) {
+        //   handleClose()
+        // }
       }
     });
 
@@ -283,7 +283,9 @@ function App() {
     const favoriteCategory = store.categories.find(category => category.name == "Favorite");
 
     if (favoriteCategory) {
-      overlayWindow.emit("overlay_data", favoriteCategory.sounds || [])
+      invoke("set_favorite_sounds", {
+        sounds: favoriteCategory.sounds.map(sound => ({ id: sound.id, emoji: sound.emoji || "🎵", title: sound.title }))
+      })
     }
 
     registerAll()
@@ -291,6 +293,8 @@ function App() {
 
   useEffect(() => {
     if (initialized) return;
+
+    console.log("Inittt")
 
     initialized = true;
 
@@ -301,6 +305,21 @@ function App() {
     })
 
     listen("close_overlay", () => handleClose())
+
+    listen("play_sound", ({ payload }) => {
+      const { categories } = useCategoriesStore.getState()
+
+      const sound_id = payload as string
+
+      for (const category of categories) {
+        const sound = category.sounds.find(sound => sound.id == sound_id)
+
+        if (sound) {
+          play(sound)
+          break
+        }
+      }
+    })
 
     hotkeys("ctrl+f", (event) => {
       event.preventDefault()

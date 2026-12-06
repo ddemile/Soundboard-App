@@ -1,8 +1,9 @@
 // use std::ffi::c_void;
 
 use std::sync::{Mutex, OnceLock};
+use sounboard_overlay::{Overlay, SoundEntry};
 use tauri::{
-    image::Image, menu::{MenuBuilder, MenuItem, MenuItemBuilder}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, AppHandle, Manager, State, WindowEvent, Wry
+    AppHandle, Emitter, Manager, State, WindowEvent, Wry, image::Image, menu::{MenuBuilder, MenuItem, MenuItemBuilder}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 };
 use tauri_plugin_autostart::MacosLauncher;
 
@@ -22,6 +23,25 @@ fn store_focused_window() {
 #[tauri::command]
 fn restore_focused_window() {
     utils::focus::refocus_last_window();
+}
+
+#[tauri::command]
+fn show_overlay(state: State<'_, Mutex<AppStorage>>, app: AppHandle) {
+    let mut overlay = Overlay::new(state.lock().unwrap().favorite_sounds.clone());
+
+    overlay.on_sound_played(move |sound: SoundEntry| {
+        println!("Playing {sound:?}");
+        app.emit("play_sound", sound.id).expect("Failed to play sound");
+    });
+
+    overlay.open();
+}
+
+#[tauri::command]
+fn set_favorite_sounds(sounds: Vec<SoundEntry>, state: State<'_, Mutex<AppStorage>>) {
+    let mut storage = state.lock().unwrap();
+
+    storage.favorite_sounds = sounds;
 }
 
 #[tauri::command]
@@ -49,8 +69,8 @@ fn disable_animations(window: &tauri::WebviewWindow) {
 
 struct AppStorage {
     linux_display_server: &'static str,
+    favorite_sounds: Vec<SoundEntry>
 }
-
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -58,6 +78,9 @@ pub fn run() {
 
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut linux_display_server: &str = "none";
+
+    #[cfg(target_os = "linux")]
+    std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
 
     #[cfg(target_os = "linux")]
     {
@@ -88,6 +111,18 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.get(1) == Some(&"overlay".to_string()) {
+                let mut overlay = Overlay::new(app.state::<AppStorage>().favorite_sounds.clone());
+
+                let app = app.clone();
+
+                overlay.on_sound_played(move |sound| {
+                    app.emit("play-sound", sound.id).expect("Failed to play sound");
+                });
+
+                overlay.open();
+            }
+
             println!("a new app instance was opened with {argv:?} and the deep link event was already triggered");
             if let Some(webview_window) = app.get_webview_window("main") {
                 let _ = webview_window.show();
@@ -123,7 +158,8 @@ pub fn run() {
             let window = app.get_webview_window("overlay").unwrap();
 
             app.manage(Mutex::new(AppStorage {
-                linux_display_server
+                linux_display_server,
+                favorite_sounds: vec![]
             }));
 
             #[cfg(target_os = "linux")]
@@ -197,7 +233,7 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![store_focused_window, restore_focused_window, get_linux_display_server])
+        .invoke_handler(tauri::generate_handler![store_focused_window, restore_focused_window, get_linux_display_server, show_overlay, set_favorite_sounds])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
