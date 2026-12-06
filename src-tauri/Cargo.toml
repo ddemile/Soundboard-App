@@ -1,6 +1,6 @@
 [package]
 name = "soundboard"
-version = "1.4.3"
+version = "1.4.4"
 description = "Soundboard"
 authors = ["ddemile"]
 edition = "2021"

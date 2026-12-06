@@ -6683,7 +6683,7 @@ dependencies = [
 
 [[package]]
 name = "soundboard"
-version = "1.4.3"
+version = "1.4.4"
 dependencies = [
  "lazy_static",
  "serde",
