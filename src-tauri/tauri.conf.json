@@ -5,7 +5,7 @@
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "bun run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -15,6 +15,16 @@
         "width": 800,
         "height": 600,
         "dragDropEnabled": false
+      },
+      {
+        "label": "overlay",
+        "title": "Soundboard overlay",
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "shadow": false
       }
     ],
     "security": {
@@ -31,7 +41,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
   },
   "plugins": {
     "updater": {
@@ -43,6 +58,22 @@
     "deep-link": {
       "desktop": {
         "schemes": ["soundboard"]
+      }
+    },
+    "cli": {
+      "args": [
+        {
+          "name": "api",
+          "description": "The API to connect to",
+          "takesValue": true,
+          "possibleValues": ["prod", "dev"]
+        }
+      ],
+      "subcommands": {
+        "overlay": {
+          "description": "Opens the overlay",
+          "args": []
+        }
       }
     }
   }

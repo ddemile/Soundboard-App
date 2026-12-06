@@ -134,7 +134,7 @@ html.dark  {
   @media (prefers-color-scheme: light) {
     :root {
       color: #213547;
-      background-color: #ffffff;
+      /* background-color: #ffffff; */
     }
 
     a:hover {
@@ -144,6 +144,11 @@ html.dark  {
     button {
       background-color: #f9f9f9;
     }
+  }
+
+  /* Custom utility class */
+  .pixelated {
+    image-rendering: pixelated;
   }
 }
 
