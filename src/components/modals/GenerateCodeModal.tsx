@@ -81,7 +81,7 @@ export default function GenerateCodeModal() {
       }}
     > 
       <form onSubmit={handleSubmit}>
-        <Card className="w-[350px]">
+        <Card className="w-87.5">
           <CardHeader>
             <CardTitle>Generate code</CardTitle>
             <CardDescription>
@@ -101,11 +101,11 @@ export default function GenerateCodeModal() {
               </div>
               <div className="flex flex-col space-y-1.5">
                 <Label htmlFor="expiration-method">Expires</Label>
-                <Select onValueChange={(value) => setExpiresIn(value)}>
+                <Select onValueChange={(value: any) => setExpiresIn(value)}>
                   <SelectTrigger id="expiration-method">
                     <SelectValue placeholder="Select" />
                   </SelectTrigger>
-                  <SelectContent position="popper">
+                  <SelectContent>
                     <SelectItem value="30">30 minutes</SelectItem>
                     <SelectItem value="60">1 hour</SelectItem>
                     <SelectItem value="360">6 hours</SelectItem>

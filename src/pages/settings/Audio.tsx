@@ -3,7 +3,6 @@ import { Switch } from "@/components/ui/switch.tsx";
 import isEqual from "lodash.isequal";
 import { useState } from "react";
 import { twMerge } from "tailwind-merge";
-import useAudioPlayer from "../../hooks/useAudioPlayer.ts";
 import useConfig from "../../hooks/useConfig.ts";
 
 const Separator = () => <li className="w-full h-px bg-zinc-300 dark:bg-zinc-600" />
@@ -23,14 +22,11 @@ function Button({ children, variant, className, ...props }: Omit<React.ButtonHTM
 }
 
 export default function Audio() {
-  const { globalSetVolume } = useAudioPlayer()
   const { config, updateConfig, saveConfig } = useConfig()
   const [savedAudioConfig, setSavedAudioConfig] = useState(config.audio)
   const [audioConfig, setAudioConfig] = useState(config.audio)
 
   const handleSave = () => {
-    globalSetVolume(([title]) => title.startsWith("distant"), audioConfig.soundsVolume)
-    globalSetVolume(([title]) => title.startsWith("preview"), audioConfig.previewVolume)
     updateConfig({ audio: audioConfig })
     saveConfig()
     setSavedAudioConfig(audioConfig)
@@ -43,11 +39,11 @@ export default function Audio() {
         <li className="flex gap-2 w-full">
           <div className="text-left flex flex-col gap-1 w-full">
             <label className="text-sm font-bold text-gray-500 dark:text-gray-300 mb-2">PREVIEW VOLUME</label>
-            <Slider className="mb-1" max={100} step={1} name="volume" onValueChange={(values) => setAudioConfig({ ...audioConfig, previewVolume: values[0] })} value={[audioConfig.previewVolume ?? 100]} />
+            <Slider className="mb-1" max={100} step={1} name="volume" onValueChange={(values: any) => setAudioConfig({ ...audioConfig, previewVolume: values[0] })} value={[audioConfig.previewVolume ?? 100]} />
           </div>
           <div className="text-left flex flex-col gap-1 w-full">
             <label className="text-sm font-bold text-gray-500 dark:text-gray-300 mb-2">SOUNDS VOLUME</label>
-            <Slider className="mb-1" max={100} step={1} name="volume" onValueChange={(values) => setAudioConfig({ ...audioConfig, soundsVolume: values[0] })} value={[audioConfig.soundsVolume ?? 100]} />
+            <Slider className="mb-1" max={100} step={1} name="volume" onValueChange={(values: any) => setAudioConfig({ ...audioConfig, soundsVolume: values[0] })} value={[audioConfig.soundsVolume ?? 100]} />
             {/* <input name="volume" onChange={(e) => setAudioConfig({ ...audioConfig, soundsVolume: parseInt(e.target.value) })} value={audioConfig.soundsVolume ?? 100} type="range" className=""></input> */}
           </div>
         </li>

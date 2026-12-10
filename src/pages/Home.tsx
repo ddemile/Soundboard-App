@@ -53,7 +53,7 @@ function Home() {
         {({ getRootProps, getInputProps }) => (
           <main
             {...getRootProps()}
-            className="h-full focus:outline-transparent outline-hidden"
+            className="focus:outline-transparent outline-hidden"
             tabIndex={-1}
           >
             <input {...getInputProps()} />

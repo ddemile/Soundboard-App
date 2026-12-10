@@ -48,7 +48,7 @@ const newPerson = (index: number): APIResult => {
   return {
     count: 10,
     sound: {
-      authorId: "jean",
+      authorId: "settings",
       title: `Person ${index + 1}`,
       id: `Person ${index + 1}`,
       emoji: "👋",

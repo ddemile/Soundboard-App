@@ -1,5 +1,6 @@
 body {
   font-family: Inter, 'Apple Color Emoji';
+  background:#181818;
 }
 
 .ReactVirtualized__Grid::-webkit-scrollbar {

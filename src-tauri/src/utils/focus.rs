@@ -1,5 +1,7 @@
+#[cfg(target_os = "windows")]
 use std::sync::Mutex;
 
+#[cfg(target_os = "windows")]
 lazy_static::lazy_static! {
     static ref LAST_WINDOW: Mutex<Option<isize>> = Mutex::new(None);
 }

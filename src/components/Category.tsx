@@ -8,22 +8,19 @@ import { BsPlayFill, BsSoundwave, BsStar, BsStarFill } from "react-icons/bs"
 import { IoVolumeMedium } from "react-icons/io5"
 import { MdOutlineKeyboardArrowDown, MdOutlineKeyboardArrowRight } from "react-icons/md"
 import AppContext from "../contexts/AppContext.tsx"
-import useAudioPlayer from "../hooks/useAudioPlayer.ts"
 import useCategories from "../hooks/useCategories.ts"
-import useConfig from '../hooks/useConfig.ts'
 import useModal from "../hooks/useModal.ts"
 import { CategoryData, SoundEntry } from "../pages/Home.tsx"
 import { BASE_API_URL } from '../utils/constants.ts'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from "./ui/context-menu.tsx"
+import { player } from "@/ipc/player.ts"
 
 export default function Category({ onExpandToggle, ...props }: CategoryData & { onExpandToggle: (e: MouseEvent<HTMLButtonElement>, name: string) => void }) {
     const { name, expanded, sounds, icon } = props;
     const { play } = useContext(AppContext)!
     const { moveSound } = useCategories()
-    const { config } = useConfig()
     const { open: openUploadModal } = useModal("upload")
     const { open: openInstantsModal } = useModal("my-instants")
-    const player = useAudioPlayer()
 
     const Icon: IconType = typeof icon == "function" ? icon : typeof icon == "string" && icon in icons ? icons[icon] : BsSoundwave
 
@@ -34,7 +31,7 @@ export default function Category({ onExpandToggle, ...props }: CategoryData & { 
     }
 
     const handleSoundPreview = async (sound: SoundEntry) => {
-        player.play({ id: `preview-${sound.id}`, url: `${BASE_API_URL}/sounds/${sound.id}`, volume: config.audio.previewVolume })
+        player.play({ id: `preview-${sound.id}`, url: `${BASE_API_URL}/sounds/${sound.id}`, volume: sound.config?.volume ?? 100 })
     }
 
     return (
@@ -48,23 +45,23 @@ export default function Category({ onExpandToggle, ...props }: CategoryData & { 
                         <li className='*:col-start-1 *:row-start-1 grid rounded-lg overflow-hidden group h-10'>
                             <div className='bg-neutral-100 dark:bg-main flex gap-1 items-center p-1 rounded-lg justify-center text-ellipsis overflow-hidden'>
                                 <span className='text-xl'>{sound.emoji ?? "🎵"}</span>
-                                <span className='font-medium line-clamp-2 break-words text-xs'>{sound.title}</span>
+                                <span className='font-medium line-clamp-2 wrap-break-word text-xs'>{sound.title}</span>
                             </div>
                             <div className='bg-black/0 opacity-0 group-hover:bg-black/25 dark:group-hover:bg-black/50 group-hover:opacity-100 w-full flex items-center justify-between px-1 transition-opacity'>
-                                <button className='border-none outline-hidden focus:outline-hidden bg-transparent rounded-full aspect-square p-0 *:text-xl' onClick={() => handleSoundPreview(sound)}>
+                                <button className='border-none outline-hidden focus:outline-hidden bg-transparent rounded-full aspect-square p-0 *:text-xl cursor-pointer' onClick={() => handleSoundPreview(sound)}>
                                     <IoVolumeMedium />
                                 </button>
-                                <button className='border-none outline-hidden focus:outline-hidden bg-transparent rounded-full aspect-square p-0 *:text-3xl' onClick={() => play(sound)}>
+                                <button className='border-none outline-hidden focus:outline-hidden bg-transparent rounded-full aspect-square p-0 *:text-3xl cursor-pointer' onClick={() => play(sound)}>
                                     <BsPlayFill />
                                 </button>
-                                <button className='border-none outline-hidden focus:outline-hidden bg-transparent rounded-full aspect-square p-0 *:text-md' onClick={() => handleFavorite(sound)}>
+                                <button className='border-none outline-hidden focus:outline-hidden bg-transparent rounded-full aspect-square p-0 *:text-md cursor-pointer' onClick={() => handleFavorite(sound)}>
                                     {name == "Favorite" ? <BsStarFill /> : <BsStar />}
                                 </button>
                             </div>
                         </li>
                     </SoundContextMenu>
                 )}
-                <li className='bg-neutral-100 dark:bg-main max-w-[200px] flex gap-1 items-center p-1 rounded-lg h-10 justify-center'>
+                <li className='bg-neutral-100 dark:bg-main max-w-50 flex gap-1 items-center p-1 rounded-lg h-10 justify-center'>
                     <button className='bg-neutral-300 dark:bg-stone-900 rounded-full aspect-square p-1 border-none outline-hidden focus:outline-hidden' onClick={(e) => {
                         e.preventDefault()
 

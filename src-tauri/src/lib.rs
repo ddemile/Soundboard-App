@@ -1,7 +1,9 @@
 // use std::ffi::c_void;
 
-use std::sync::{Mutex, OnceLock};
+use std::{collections::HashMap, sync::{Mutex, OnceLock, mpsc}, thread, time::Duration};
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source, source::LimitSettings};
 use sounboard_overlay::{Overlay, SoundEntry};
+use stream_download::{Settings, StreamDownload, storage::temp::TempStorageProvider};
 use tauri::{
     AppHandle, Emitter, Manager, State, WindowEvent, Wry, image::Image, menu::{MenuBuilder, MenuItem, MenuItemBuilder}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 };
@@ -27,10 +29,9 @@ fn restore_focused_window() {
 
 #[tauri::command]
 fn show_overlay(state: State<'_, Mutex<AppStorage>>, app: AppHandle) {
-    let mut overlay = Overlay::new(state.lock().unwrap().favorite_sounds.clone());
+    let mut overlay = Overlay::new(state.lock().unwrap().overlay_sounds.clone());
 
     overlay.on_sound_played(move |sound: SoundEntry| {
-        println!("Playing {sound:?}");
         app.emit("play_sound", sound.id).expect("Failed to play sound");
     });
 
@@ -38,17 +39,49 @@ fn show_overlay(state: State<'_, Mutex<AppStorage>>, app: AppHandle) {
 }
 
 #[tauri::command]
-fn set_favorite_sounds(sounds: Vec<SoundEntry>, state: State<'_, Mutex<AppStorage>>) {
+fn set_overlay_sounds(sounds: Vec<SoundEntry>, state: State<'_, Mutex<AppStorage>>) {
     let mut storage = state.lock().unwrap();
 
-    storage.favorite_sounds = sounds;
+    storage.overlay_sounds = sounds;
 }
 
 #[tauri::command]
-fn get_linux_display_server(state: State<'_, Mutex<AppStorage>>) -> &'static str {
-    let storage = state.lock().unwrap();
+async fn play_sound(key: String, sound_url: String, volume: f32, app: AppHandle) -> Result<(), String> {
+    let state = app.state::<Mutex<AppStorage>>();
+    let mut storage = state.lock().unwrap();
 
-    return storage.linux_display_server;
+    storage.player.play(sound_url, key.clone()).map_err(|_| "Failed to play sound")?;
+    storage.player.set_volume(key, volume);
+
+    Ok(())
+}
+
+#[tauri::command]
+fn set_sound_volume(key: String, volume: f32, state: State<'_, Mutex<AppStorage>>) {
+    let mut storage = state.lock().unwrap();
+
+    storage.player.set_volume(key, volume);
+}
+
+#[tauri::command]
+fn stop_sound(key: String, state: State<'_, Mutex<AppStorage>>) {
+    let mut storage = state.lock().unwrap();
+
+    storage.player.stop(key);
+}
+
+#[tauri::command]
+fn stop_all_sounds(state: State<'_, Mutex<AppStorage>>) {
+    let mut storage = state.lock().unwrap();
+
+    storage.player.stop_all();
+}
+
+#[tauri::command]
+fn set_category_volume(category: String, volume: f32, state: State<'_, Mutex<AppStorage>>) {
+    let mut storage = state.lock().unwrap();
+
+    storage.player.set_category_volume(category, volume);
 }
 
 #[cfg(windows)]
@@ -68,63 +101,171 @@ fn disable_animations(window: &tauri::WebviewWindow) {
 }
 
 struct AppStorage {
-    linux_display_server: &'static str,
-    favorite_sounds: Vec<SoundEntry>
+    overlay_sounds: Vec<SoundEntry>,
+    player: SoundboardPlayer
+}
+
+struct PlayerGroup {
+    pub players: Vec<Player>,
+    pub volume: f32
+}
+
+struct SoundboardPlayer {
+    sink: MixerDeviceSink,
+    player_groups: HashMap<String, PlayerGroup>,
+    category_volumes: HashMap<String, f32>
+}
+
+impl SoundboardPlayer  {
+    pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let sink = DeviceSinkBuilder::open_default_sink()?;
+
+        Ok(Self {
+            sink,
+            player_groups: HashMap::new(),
+            category_volumes: HashMap::new()
+        })
+    }
+
+    pub fn play(&mut self, sound_url: impl ToString, key: impl ToString) -> Result<(), Box<dyn std::error::Error>> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        
+        let sound_url = sound_url.to_string();
+
+        // Dedicated HTTP streaming thread.
+        thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+
+            let result = runtime.block_on(async {
+                let url = sound_url
+                    .parse()
+                    .unwrap();
+
+                StreamDownload::new_http(
+                    url,
+                    TempStorageProvider::default(),
+                    Settings::default(),
+                )
+                .await
+            });
+
+            match result {
+                Ok(reader) => {
+                    tx.send(Ok(reader)).unwrap();
+
+                    // Keep the Tokio runtime alive while downloading.
+                    runtime.block_on(std::future::pending::<()>());
+                }
+                Err(error) => {
+                    let _ = tx.send(Err(error.to_string()));
+                }
+            }
+        });
+
+        // Wait until the HTTP stream is initialized.
+        let reader = rx.recv()??;
+
+        let decoder = Decoder::builder()
+            .with_data(reader)
+            .with_hint("ogg")
+            .build()?;
+
+        let settings = LimitSettings::default()
+            .with_threshold(-16.0)
+            .with_knee_width(2.0)
+            .with_attack(Duration::from_millis(3))
+            .with_release(Duration::from_millis(50));
+
+        let group = self.player_groups.entry(key.to_string()).or_insert_with(|| {
+            PlayerGroup {
+                players: vec![],
+                volume: 1.0
+            }
+        });
+
+        let player = Player::connect_new(self.sink.mixer());
+        player.append(decoder.limit(settings));
+
+        group.players.push(player);
+
+        for group in self.player_groups.values_mut() {
+            group.players.retain(|player| !player.empty());
+        }
+
+        Ok(())
+    }
+
+    pub fn stop(&mut self, key: impl ToString) {
+        self.player_groups.remove(&key.to_string());
+    }
+
+    pub fn set_volume(&mut self, key: impl ToString, volume: f32) {
+        let Some(group) = self.player_groups.get_mut(&key.to_string()) else {
+            return;
+        };
+
+        group.volume = volume;
+
+        let key = key.to_string();
+
+        let category = key.split("-").next().unwrap();
+
+        for player in group.players.iter() {
+            player.set_volume((volume * self.category_volumes.get(category).unwrap_or(&1.0)).clamp(0., 2.))
+        }
+    }
+
+    pub fn stop_all(&mut self) {
+        self.player_groups.clear();
+    }
+
+    pub fn set_category_volume(&mut self, category: String, volume: f32) {
+        self.category_volumes.insert(category.clone(), volume);
+        
+        for (key, group) in self.player_groups.iter() {
+            if key.starts_with(&category) {
+                for player in group.players.iter() {
+                    player.set_volume((group.volume * volume).clamp(0., 2.));
+                }
+            }
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     static TOGGLE_WINDOW: OnceLock<MenuItem<Wry>> = OnceLock::new();
 
-    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
-    let mut linux_display_server: &str = "none";
-
     #[cfg(target_os = "linux")]
     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-
-    #[cfg(target_os = "linux")]
-    {
-        use x11rb::connect;
-        use std::env;
-
-        if std::env::var("WAYLAND_DISPLAY").is_ok() {
-            linux_display_server = "wayland";
-        } else if std::env::var("DISPLAY").is_ok() {
-            linux_display_server = "x11";
-        } else {
-            linux_display_server = "unknown";
-        }
-
-        // Check if x11 is available
-        match connect(None) {
-            Ok((_, _)) => {
-                env::set_var("GDK_BACKEND", "x11");
-                linux_display_server = "x11";
-            }
-            Err(_) => {
-                println!("x11 is not available, using default display server");
-            }
-        }
-    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if argv.get(1) == Some(&"overlay".to_string()) {
-                let mut overlay = Overlay::new(app.state::<AppStorage>().favorite_sounds.clone());
+            println!("a new app instance was opened with {argv:?} and the deep link event was already triggered");
+
+            let subcommand = argv.get(1);
+
+            if subcommand == Some(&"overlay".to_string()) {
+                let mut overlay = Overlay::new(app.state::<Mutex<AppStorage>>().lock().unwrap().overlay_sounds.clone());
 
                 let app = app.clone();
 
                 overlay.on_sound_played(move |sound| {
-                    app.emit("play-sound", sound.id).expect("Failed to play sound");
+                    app.emit("play_sound", sound.id).expect("Failed to play sound");
                 });
 
-                overlay.open();
-            }
+                println!("Opening overlay");
 
-            println!("a new app instance was opened with {argv:?} and the deep link event was already triggered");
-            if let Some(webview_window) = app.get_webview_window("main") {
+                overlay.open();
+            } else if subcommand == Some(&"stop-sounds".to_string()) {
+                println!("Stopping sounds");
+                app.emit("stop_sounds", ()).expect("Failed to stop sounds");
+            } else if let Some(webview_window) = app.get_webview_window("main") {
                 let _ = webview_window.show();
                 let _ = webview_window.set_focus();
             }
@@ -155,22 +296,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            let window = app.get_webview_window("overlay").unwrap();
-
             app.manage(Mutex::new(AppStorage {
-                linux_display_server,
-                favorite_sounds: vec![]
+                overlay_sounds: vec![],
+                player: SoundboardPlayer::new().expect("Failed to create player")
             }));
-
-            #[cfg(target_os = "linux")]
-            {
-                let state = app.state::<Mutex<AppStorage>>();
-                let storage = state.lock().unwrap();
-
-                if storage.linux_display_server == "x11" {
-                    window.set_fullscreen(true).unwrap();
-                }
-            }
 
             #[cfg(windows)]
             {
@@ -233,7 +362,7 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![store_focused_window, restore_focused_window, get_linux_display_server, show_overlay, set_favorite_sounds])
+        .invoke_handler(tauri::generate_handler![store_focused_window, restore_focused_window, show_overlay, set_overlay_sounds, play_sound, set_sound_volume, stop_sound, stop_all_sounds, set_category_volume])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

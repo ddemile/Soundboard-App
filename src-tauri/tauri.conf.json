@@ -73,6 +73,9 @@
         "overlay": {
           "description": "Opens the overlay",
           "args": []
+        },
+        "stop-sounds": {
+          "description": "Stops all the currently playing sounds"
         }
       }
     }

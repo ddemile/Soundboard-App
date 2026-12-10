@@ -111,7 +111,7 @@ export default function EditSoundModal() {
                         </div>
                         <div className="flex flex-col space-y-1.5">
                             <Label htmlFor="volume">Volume</Label>
-                            <Slider id="volume" className="my-2" max={100} step={1} value={[props.sound?.config?.volume ?? 100]} onValueChange={(values) => setProps({ ...props, sound: { ...props.sound, config: { ...(props.sound.config ?? {}), volume: values[0].toString() } } })} />
+                            <Slider id="volume" className="my-2" max={100} step={1} value={[props.sound?.config?.volume ?? 100]} onValueChange={(values: any) => setProps({ ...props, sound: { ...props.sound, config: { ...(props.sound.config ?? {}), volume: values[0].toString() } } })} />
                         </div>
                     </div>
                 </CardContent>

@@ -22,12 +22,12 @@ import Navbar from './components/Navbar.tsx';
 import Spinner from './components/Spinner.tsx';
 import AppContext from './contexts/AppContext.tsx';
 import { ConfirmContextProvider } from './contexts/ConfirmContext.tsx';
-import useAudioPlayer from './hooks/useAudioPlayer.ts';
 import useAuthStore from './hooks/useAuthStore.ts';
 import { useCategoriesStore } from './hooks/useCategories.ts';
 import useConfig from './hooks/useConfig.ts';
 import useLog from './hooks/useLog.ts';
 import useModal from './hooks/useModal.ts';
+import modalStore from './hooks/useModals.ts';
 import useWebsocket, { SocketStatus } from './hooks/useWebsocket.ts';
 import Discover from './pages/Discover.tsx';
 import Home, { SoundEntry } from './pages/Home.tsx';
@@ -35,6 +35,8 @@ import Landing from './pages/Landing.tsx';
 import WorkInProgress from './pages/WorkInProgress.tsx';
 import { BASE_API_URL } from './utils/constants.ts';
 import { createLogger } from "./utils/logging.ts";
+import { player } from "./ipc/player.ts";
+import { overlay } from "./ipc/overlay.ts";
 
 if (import.meta.env.PROD) {
   const log = createLogger({ name: "Updater", debugColor: "yellow" })
@@ -115,10 +117,8 @@ function App() {
   const [volume, setVolume] = useState<number>()
   const { loadConfig } = useConfig()
   const [selectedSound, setSelectedSound] = useState<string | null>(null)
-  const { isOpen } = useModal("settings")
   const { open: showSearchBar } = useModal("searchBar")
   const store = useCategoriesStore()
-  const player = useAudioPlayer()
   const authStore = useAuthStore()
   const log = useLog()
   const hoveredSoundId = useRef<string>(null)
@@ -127,7 +127,7 @@ function App() {
     const { categories } = useCategoriesStore.getState()
 
     overlayWindow.hide();
-    await invoke("restore_focused_window");
+    overlay.restoreFocusedWindow();
 
     const favoriteCategory = categories.find(category => category.name == "Favorite");
 
@@ -145,7 +145,7 @@ function App() {
 
     log("Updating shortcuts")
 
-    if (isOpen) return;
+    if (modalStore.getState().modals?.["settings"]?.isOpen) return;
 
     for await (const category of store.categories) {
       category.sounds.forEach(async (sound: SoundEntry) => {
@@ -168,35 +168,39 @@ function App() {
     //   }
     // }
 
-    await register('CommandOrControl+Shift+C', async (event) => {
-      if (event.state === "Pressed") {
-        await invoke("show_overlay")
-        // await handlePress()
-        // overlayWindow.show();
-        // await invoke("store_focused_window");
-        // overlayWindow.setFocus();
-      } else if (event.state === "Released") {
-        // if (await overlayWindow.isVisible() && config.overlay.closeOnRelease) {
-        //   handleClose()
-        // }
-      }
-    });
+    // await register('CommandOrControl+Shift+C', async (event) => {
+    //   if (event.state === "Pressed") {
+    //     await invoke("show_overlay")
+    //     // await handlePress()
+    //     // overlayWindow.show();
+    //     // await invoke("store_focused_window");
+    //     // overlayWindow.setFocus();
+    //   } else if (event.state === "Released") {
+    //     // if (await overlayWindow.isVisible() && config.overlay.closeOnRelease) {
+    //     //   handleClose()
+    //     // }
+    //   }
+    // });
 
     if (stopKeybind) {
       setKeybind(stopKeybind)
       await register(stopKeybind, () => {
         log("Stop sound")
         websocket.emit("stop_sound")
+        player.stop()
       })
     }
   }
 
   useLayoutEffect(() => {
+    player.setCategoryVolume("distant", config.audio.soundsVolume / 100)
+    player.setCategoryVolume("preview", config.audio.previewVolume / 100)
+
     if (config.audio.useSoundoardAppSounds) {
       websocket.on("play_sound", (id: string, params?: { volume?: number }) => {
         log(`Playing: ${id}`)
 
-        const volume = Math.min(100, params?.volume ? params.volume * 100 : 75) * config.audio.soundsVolume / 100
+        const volume = (params?.volume ?? 1) * 100
 
         player.play({ id: `distant-${id}`, url: `${BASE_API_URL}/sounds/${id}`, volume })
       })
@@ -283,13 +287,13 @@ function App() {
     const favoriteCategory = store.categories.find(category => category.name == "Favorite");
 
     if (favoriteCategory) {
-      invoke("set_favorite_sounds", {
-        sounds: favoriteCategory.sounds.map(sound => ({ id: sound.id, emoji: sound.emoji || "🎵", title: sound.title }))
-      })
+      const sounds = favoriteCategory.sounds.map(sound => ({ id: sound.id, emoji: sound.emoji || "🎵", title: sound.title }))
+
+      overlay.setSounds(sounds)
     }
 
     registerAll()
-  }, [store.categories, isOpen])
+  }, [store.categories])
 
   useEffect(() => {
     if (initialized) return;
@@ -319,6 +323,10 @@ function App() {
           break
         }
       }
+    })
+
+    listen("stop_sounds", () => {
+      websocket.emit("stop_sound")
     })
 
     hotkeys("ctrl+f", (event) => {
