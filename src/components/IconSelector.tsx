@@ -1,8 +1,11 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChangeEvent, useMemo, useRef, useState } from "react";
 import * as bsIcons from "react-icons/bs";
-import { Card, CardContent, CardHeader } from "./ui/card.tsx";
+import { Card } from "./ui/card.tsx";
 import { Input } from "./ui/input.tsx";
+
+const COLUMNS = 8
+const ROW_WIDTH = 350
 
 export default function IconSelector({ onIconClick }: { onIconClick?: ({ name }: { name: string }) => void }) {
     const rowSize = useRef(8)
@@ -25,69 +28,58 @@ export default function IconSelector({ onIconClick }: { onIconClick?: ({ name }:
     const rowVirtualizer = useVirtualizer({
         count: Math.ceil(filteredIcons.length / rowSize.current),
         getScrollElement: () => parentRef.current,
-        estimateSize: () => 35,
+        estimateSize: () => ROW_WIDTH / COLUMNS,
     })
 
     return (
-        <Card className="bg-stone-950/90 IconSelector">
-            <CardHeader className="p-4 pb-0">
-                <Input value={value} onChange={handleChange} placeholder="Search an icon"></Input>
-            </CardHeader>
-            <CardContent className="p-4">
-                <div
-                    ref={parentRef}
-                    style={{
-                    height: `300px`,
-                    width: '350px',
+        <Card className="bg-stone-950/90 IconSelector p-0">
+            <div
+                ref={parentRef}
+                style={{
+                    height: '300px',
+                    width: `${ROW_WIDTH}px`,
                     overflow: 'auto', // Make it scroll!
-                    }}
-                >
-                    {/* The large inner element to hold all of the items */}
-                    <div
+                }}
+                className="p-4"
+            >
+                <Input value={value} onChange={handleChange} placeholder="Search an icon" className="w-full sticky top-0 mb-2 bg-stone-900/90! z-10" />
+
+                {/* The large inner element to hold all of the items */}
+                <div
                     style={{
                         height: `${rowVirtualizer.getTotalSize()}px`,
                         width: '100%',
                         position: 'relative',
                     }}
-                    >
-                    {/* Only the visible items in the virtualizer, manually positioned to be in view */}
-                    {rowVirtualizer.getVirtualItems().map((virtualItem) => {
-                        const icons = filteredIcons.slice(virtualItem.index * rowSize.current, virtualItem.index * rowSize.current + rowSize.current)
+                >
+                {/* Only the visible items in the virtualizer, manually positioned to be in view */}
+                {rowVirtualizer.getVirtualItems().map((virtualItem) => {
+                    const icons = filteredIcons.slice(virtualItem.index * rowSize.current, virtualItem.index * rowSize.current + rowSize.current)
 
-                        while (icons.length < rowSize.current) {
-                            icons.push([null, null] as any)
-                        }
-
-                        return (
-                            <div
-                                key={virtualItem.key}
-                                style={{
-                                    position: 'absolute',
-                                    top: 0,
-                                    left: 0,
-                                    width: '100%',
-                                    height: `${virtualItem.size}px`,
-                                    transform: `translateY(${virtualItem.start}px)`
-                                }}
-                                className="flex"
-                                >
-                                {icons.map(([name, Icon]) => (
-                                    name ? (
-                                        <div key={name} onClick={() => onIconClick?.({ name })} className="w-full m-0.5">
-                                        <Icon className="hover:cursor-pointer" size={"auto"} />
-                                        </div>
-                                    ) : (
-                                        <div key={name} className="w-full m-0.5">
-                                            <span className="w-auto" />
-                                        </div>
-                                    )
-                                ))}
-                            </div>
-                        )
-                    })}
-                    </div>
+                    return (
+                        <div
+                            key={virtualItem.key}
+                            style={{
+                                position: 'absolute',
+                                top: 0,
+                                left: 0,
+                                width: '100%',
+                                height: `${virtualItem.size}px`,
+                                transform: `translateY(${virtualItem.start}px)`,
+                                gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))`,
+                            }}
+                            className="grid"
+                            >
+                            {icons.map(([name, Icon]) => (
+                                <div key={name} onClick={() => onIconClick?.({ name })} className="flex items-center justify-center rounded hover:bg-stone-800 cursor-pointer transition-colors">
+                                    <Icon className="hover:cursor-pointer" size={"80%"} />
+                                </div>
+                            ))}
+                        </div>
+                    )
+                })}
                 </div>
-            </CardContent>
+            </div>
         </Card>
     )
 
