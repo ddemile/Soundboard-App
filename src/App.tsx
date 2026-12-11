@@ -1,12 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getAllWindows } from "@tauri-apps/api/window";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { register, unregisterAll } from '@tauri-apps/plugin-global-shortcut';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
 import hotkeys from "hotkeys-js";
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Modal from "react-modal";
 import {
   createBrowserRouter,
@@ -107,8 +105,6 @@ const router = createBrowserRouter([
 let appReady = false;
 let initialized = false;
 
-const overlayWindow = (await getAllWindows()).find(window => window.label == "overlay")!;
-
 function App() {
   const { websocket, status, setStatus } = useWebsocket()
   const { config } = useConfig()
@@ -126,7 +122,6 @@ function App() {
   const handleClose = async () => {
     const { categories } = useCategoriesStore.getState()
 
-    overlayWindow.hide();
     overlay.restoreFocusedWindow();
 
     const favoriteCategory = categories.find(category => category.name == "Favorite");
@@ -154,33 +149,6 @@ function App() {
         }
       })
     }
-
-    // const handlePress = async () => {
-    //   const monitor = await getActiveMonitor();
-
-    //   if (!monitor) return;
-
-    //   await overlayWindow.setPosition(monitor.position);
-    //   await overlayWindow.setSize(monitor.size);
-
-    //   if (config.overlay.teleportMouseToCenter) {
-    //     await overlayWindow.setCursorPosition(new LogicalPosition(monitor.size.width / 2, monitor.size.height / 2))
-    //   }
-    // }
-
-    // await register('CommandOrControl+Shift+C', async (event) => {
-    //   if (event.state === "Pressed") {
-    //     await invoke("show_overlay")
-    //     // await handlePress()
-    //     // overlayWindow.show();
-    //     // await invoke("store_focused_window");
-    //     // overlayWindow.setFocus();
-    //   } else if (event.state === "Released") {
-    //     // if (await overlayWindow.isVisible() && config.overlay.closeOnRelease) {
-    //     //   handleClose()
-    //     // }
-    //   }
-    // });
 
     if (stopKeybind) {
       setKeybind(stopKeybind)
@@ -298,7 +266,7 @@ function App() {
   useEffect(() => {
     if (initialized) return;
 
-    console.log("Inittt")
+    log("Initialization")
 
     initialized = true;
 
@@ -338,11 +306,11 @@ function App() {
     loadConfig()
   }, [])
 
-  const play = (sound: SoundEntry) => {
+  const play = useCallback((sound: SoundEntry) => {
     websocket.emit("play_sound", sound.id, {
       volume: (sound.config?.volume / 100 || 1) * 0.75
     })
-  }
+  }, [])
 
   return (
     <AppContext.Provider value={{ keybind, setKeybind, volume, setVolume, selectedSound, setSelectedSound, sounds, setSounds, play }}>

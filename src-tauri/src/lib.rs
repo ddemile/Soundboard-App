@@ -8,6 +8,7 @@ use tauri::{
     AppHandle, Emitter, Manager, State, WindowEvent, Wry, image::Image, menu::{MenuBuilder, MenuItem, MenuItemBuilder}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 };
 use tauri_plugin_autostart::MacosLauncher;
+use tokio::time::sleep;
 
 mod utils;
 
@@ -50,7 +51,10 @@ async fn play_sound(key: String, sound_url: String, volume: f32, app: AppHandle)
     let state = app.state::<Mutex<AppStorage>>();
     let mut storage = state.lock().unwrap();
 
-    storage.player.play(sound_url, key.clone()).map_err(|_| "Failed to play sound")?;
+    storage.player.play(sound_url, key.clone()).map_err(|e| {
+        println!("[Playback error] {}", e);
+        "Failed to play sound"
+    })?;
     storage.player.set_volume(key, volume);
 
     Ok(())
@@ -191,10 +195,6 @@ impl SoundboardPlayer  {
 
         group.players.push(player);
 
-        for group in self.player_groups.values_mut() {
-            group.players.retain(|player| !player.empty());
-        }
-
         Ok(())
     }
 
@@ -265,6 +265,7 @@ pub fn run() {
             } else if subcommand == Some(&"stop-sounds".to_string()) {
                 println!("Stopping sounds");
                 app.emit("stop_sounds", ()).expect("Failed to stop sounds");
+                app.state::<Mutex<AppStorage>>().lock().unwrap().player.stop_all();
             } else if let Some(webview_window) = app.get_webview_window("main") {
                 let _ = webview_window.show();
                 let _ = webview_window.set_focus();
@@ -288,8 +289,7 @@ pub fn run() {
                 window.hide().unwrap();
                 api.prevent_close();
                 let _ = toggle_window.set_text("Show window");
-            }
-            if let WindowEvent::Focused(focused) = event {
+            } else if let WindowEvent::Focused(focused) = event {
                 if *focused {
                     let _ = toggle_window.set_text("Reduce to system tray");
                 }
@@ -359,6 +359,40 @@ pub fn run() {
                 let version = app.package_info().version.to_string();
                 let _ = webview_window.set_title(f_string!("{title} (v{version})").as_str());
             }
+
+            let app_handle = app.app_handle().clone();
+
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let state = app_handle.state::<Mutex<AppStorage>>();
+
+                    {
+                        let groups = &mut state.lock().unwrap().player.player_groups;
+
+                        let keys: Vec<String> = groups.keys().cloned().collect();
+
+                        for key in keys {
+                            let group = groups.get_mut(&key).unwrap();
+
+                            for j in (0..group.players.len()).rev() {
+                                let player = &group.players[j];
+
+                                if player.empty() {
+                                    let _ = app_handle.emit("sound_finished", key.clone());
+                                    group.players.remove(j);
+                                }
+                            }
+
+                            if group.players.is_empty() {
+                                let _ = app_handle.emit("group_finished", key.clone());
+                                groups.remove(&key);
+                            }
+                        }
+                    }
+
+                    sleep(Duration::from_millis(100)).await;
+                }
+            });
 
             Ok(())
         })

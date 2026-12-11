@@ -14,6 +14,8 @@ import { SoundEntry } from '../../pages/Home.tsx'
 import { BASE_API_URL } from "../../utils/constants.ts"
 import downloadMyInstantSound from '../../utils/downloadMyInstantSound.ts'
 import Modal from './Modal.tsx'
+import { player } from "@/ipc/player.ts"
+import { listen } from "@tauri-apps/api/event"
 
 async function fetchPage(page: number, query: string) {
     try {
@@ -140,31 +142,35 @@ export default function MyInstantModal() {
         }
     }
 
-    const handlePlay = (instant: any) => {
+    const handlePlay = async (instant: any) => {
         const newInstants = structuredClone(instants)
         const newInstant = newInstants.find(({ fileName }: any) => fileName == instant.fileName)
 
-        const audio: HTMLAudioElement = document.querySelector(`#${instant.fileName.replaceAll(".", '')}`)!
+        const soundId = `my_instants-${instant.fileName}`
 
-        if (audio?.currentTime > 0) {
-            audio.pause()
-            audio.currentTime = 0;
-            newInstant.playing = false;
-            return setInstants(newInstants)
+        if (newInstant.playing) {
+            player.stop(soundId)
+            newInstant.playing = false
+        } else {
+            player.play({ id: soundId, url: instant.downloadUrl })
+            newInstant.playing = true
         }
 
-        audio.src = instant.downloadUrl
-        audio.addEventListener("ended", () => {
-            setInstants((instants: any[]) => {
-                const newInstants = structuredClone(instants)
-                const newInstant = newInstants.find(({ fileName }: any) => fileName == instant.fileName)
-                audio.currentTime = 0;
-                if (newInstant) newInstant.playing = false
-                return newInstants
-            })
+        const unlisten = await listen("sound_finished", ({ payload }) => {
+            if (payload == soundId) {
+                setInstants((instants: any[]) => {
+                    const newInstants = structuredClone(instants)
+                    const newInstant = newInstants.find(({ fileName }: any) => fileName == instant.fileName)
+
+                    player.stop(soundId)
+                    unlisten()
+
+                    if (newInstant) newInstant.playing = false
+                    return newInstants
+                })
+            }
         })
-        audio.play()
-        newInstant.playing = true
+
         setInstants(newInstants)
     }
 
@@ -183,7 +189,6 @@ export default function MyInstantModal() {
                     <>
                         <ul className='w-full grid lg:grid-cols-6 md:grid-cols-4 sm:grid-cols-2 gap-4'>
                             {instants.map((instant: any, index: number) => instant && <li className='bg-neutral-300 dark:bg-[#232324] gap-2 p-3 rounded-md flex items-center' key={index}>
-                                <audio id={instant.fileName.replaceAll(".", '')}></audio>
                                 <span className='text-xl cursor-pointer' onClick={() => handlePlay(instant)}>{instant.playing ? <BsStopCircleFill /> : <BsPlayFill />}</span>
                                 <div className='flex flex-col text-left whitespace-nowrap text-ellipsis overflow-hidden'>
                                     <span className='whitespace-nowrap text-ellipsis overflow-hidden text-left font-semibold'>{instant.title}</span>

@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core"
 import { toast } from "sonner"
 
-function play({ id, url, volume = 100 }: { id: string, url: string, volume: number }) {
-    invoke("play_sound", { key: id, soundUrl: url, volume: volume / 100 }).catch((e) => {
+function play({ id, url, volume = 100 }: { id: string, url: string, volume?: number }) {
+    return invoke("play_sound", { key: id, soundUrl: url, volume: volume / 100 }).catch((e: string) => {
         console.error(e)
         toast.error(e)
     })
